@@ -322,6 +322,7 @@ const (
 	settingBraveKey            = "brave_search_api_key"
 	settingTavilyKey           = "tavily_search_api_key"
 	settingDeepSeekSearchKey   = "deepseek_search_api_key"
+	settingGeminiSearchKey     = "gemini_search_api_key"
 	settingWebSearchProxy      = "web_search_proxy"
 	// settingGlobalProxy is the global egress proxy for all target traffic
 	// (http/https/socks5). Empty = direct. Distinct from web_search_proxy (which
@@ -348,6 +349,9 @@ const (
 	defaultWebSearchBackend = "ddgs"
 	// deepSeekWebSearchBackend calls DeepSeek's independent web-search API.
 	deepSeekWebSearchBackend = "deepseek"
+	// geminiWebSearchBackend grounds one Gemini call with google_search; the tool
+	// is ARTEX-side (agent/gemini_search.go), same pattern as deepseek.
+	geminiWebSearchBackend = "gemini"
 	// defaultWorkers is the concurrent work-agent count when the setting is unset.
 	defaultWorkers = 3
 	// defaultConcurrencyLimit is the simultaneous-running-task cap when the feature
@@ -777,7 +781,7 @@ func (m *Manager) SetLLMPoolBindFallback(on bool) error {
 }
 
 // WebSearch returns the current web-search config: whether it is enabled, the
-// backend ("ddgs" | "brave-free" | "tavily"), the Brave API key, the Tavily API
+// backend ("ddgs" | "brave-free" | "tavily" | "deepseek" | "gemini"), the Brave API key, the Tavily API
 // key (each empty unless set), and the dedicated egress proxy (empty = direct).
 func (m *Manager) WebSearch() (on bool, backend, braveKey, tavilyKey, proxy string) {
 	m.mu.RLock()
@@ -803,9 +807,15 @@ func (m *Manager) WebSearchOpts() agent.WebSearchOpts {
 	if on && backend == deepSeekWebSearchBackend && m.deepSeekSearchKey() == "" {
 		on = false
 	}
+	if on && backend == geminiWebSearchBackend && m.geminiSearchKey() == "" {
+		on = false
+	}
 	o := agent.WebSearchOpts{Enabled: on, Backend: backend, BraveKey: braveKey, TavilyKey: tavilyKey, Proxy: proxy}
 	if backend == deepSeekWebSearchBackend {
 		o.DeepSeekAPIKey = m.deepSeekSearchKey()
+	}
+	if backend == geminiWebSearchBackend {
+		o.GeminiKey = m.geminiSearchKey()
 	}
 	return o
 }
@@ -817,6 +827,17 @@ func (m *Manager) deepSeekSearchKey() string {
 
 func (m *Manager) setDeepSeekSearchKey(key string) error {
 	return m.pg.SetSetting(settingDeepSeekSearchKey, strings.TrimSpace(key))
+}
+
+// geminiSearchKey / setGeminiSearchKey 读写 Gemini API Key（联网搜索 gemini 后端）。
+// 与其他后端密钥同语义：空串=清空；未配置时 WebSearchOpts 会整体关掉工具。
+func (m *Manager) geminiSearchKey() string {
+	key, _, _ := m.pg.GetSetting(settingGeminiSearchKey)
+	return strings.TrimSpace(key)
+}
+
+func (m *Manager) setGeminiSearchKey(key string) error {
+	return m.pg.SetSetting(settingGeminiSearchKey, strings.TrimSpace(key))
 }
 
 // SetWebSearch persists and applies the web-search settings. braveKey, tavilyKey, and

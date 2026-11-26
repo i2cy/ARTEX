@@ -28,7 +28,8 @@ import (
 // WebSearchOpts is the web-search backend selection the server pushes into each
 // agent (planner/worker/main). Enabled=false leaves the web_search tool off.
 // Backend is "ddgs" (no key), "brave-free" (BraveKey required), "tavily"
-// (TavilyKey required), or "deepseek" (uses DeepSeek's independent Search API).
+// (TavilyKey required), "deepseek" (uses DeepSeek's independent Search API),
+// or "gemini" (Google grounding via one Gemini call, GeminiKey required).
 // Proxy is a dedicated egress proxy for the search request (http/https/socks5),
 // independent of the traffic-recording MITM proxy — set it when the search endpoint
 // is only reachable via a VPN/SOCKS proxy. Empty = direct.
@@ -39,6 +40,7 @@ type WebSearchOpts struct {
 	TavilyKey      string
 	Proxy          string
 	DeepSeekAPIKey string
+	GeminiKey      string
 }
 
 type Worker struct {
@@ -427,7 +429,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		Provider:        w.prov,
 		SystemPrompt:    system,
 		DynamicBoundary: boundary,
-		Tools:           append(tools, deepSeekTools(w.webSearch)...),
+		Tools:           append(tools, customSearchTools(w.webSearch)...),
 		DeferredTools:   def.Deferred,
 		UnlockSet:       def.Unlock,
 		PermissionMode:  permission.ModeBypass,
@@ -436,9 +438,10 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		EnableWebFetch: true,
 		WebFetchProxy:  proxyAddr,
 		WebFetchCACert: w.proxyCACert,
-		// 联网搜索(可选)。ddgs 无需 key；brave-free 需 BraveKey；tavily 需 TavilyKey。
+		// 联网搜索(可选)。ddgs 无需 key；brave-free 需 BraveKey；tavily 需 TavilyKey；
+		// deepseek/gemini 由 ARTEX 侧工具接管(customSearchTools)，norma 内置版必须关掉。
 		// WebSearchProxy 是独立的出口代理(http/https/socks5)，与记录流量的 MITM 代理无关；空则直连。
-		EnableWebSearch:    w.webSearch.Enabled && w.webSearch.Backend != "deepseek",
+		EnableWebSearch:    w.webSearch.Enabled && !customSearchBackend(w.webSearch.Backend),
 		WebSearchBackend:   w.webSearch.Backend,
 		BraveSearchAPIKey:  w.webSearch.BraveKey,
 		TavilySearchAPIKey: w.webSearch.TavilyKey,

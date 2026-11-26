@@ -3717,6 +3717,7 @@ func (s *Server) settingsPayload() map[string]any {
 		"brave_key_set":                        strings.TrimSpace(braveKey) != "",
 		"tavily_key_set":                       strings.TrimSpace(tavilyKey) != "",
 		"deepseek_search_key_set":              s.m.deepSeekSearchKey() != "",
+		"gemini_search_key_set":                s.m.geminiSearchKey() != "",
 		"web_search_proxy":                     maskSecrets(proxy),             // 独立出口代理(http/https/socks5)，空=直连
 		"global_proxy":                         maskSecrets(s.m.GlobalProxy()), // 全局出口代理(http/https/socks5)，所有目标流量走它，空=直连
 		"proxy_pool":                           func() []ProxyPoolEntry { e, _, _ := s.m.ProxyPoolSnapshot(); return e }(),
@@ -3819,6 +3820,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		BraveKey               *string       `json:"brave_search_api_key"`
 		TavilyKey              *string       `json:"tavily_search_api_key"`
 		DeepSeekSearchKey      *string       `json:"deepseek_search_api_key"`
+		GeminiSearchKey        *string       `json:"gemini_search_api_key"`
 		WebSearchProxy         *string       `json:"web_search_proxy"` // 独立出口代理(http/https/socks5)；null=不改，""=清空
 		GlobalProxy            *string       `json:"global_proxy"`     // 全局出口代理(http/https/socks5)；null=不改，""=清空(直连)
 		ProxyRotateTimed       *bool         `json:"proxy_rotate_timed_enabled"`
@@ -4154,6 +4156,16 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		changed = true
 	}
+	if req.GeminiSearchKey != nil {
+		if strings.Contains(*req.GeminiSearchKey, "***") {
+			*req.GeminiSearchKey = s.m.geminiSearchKey()
+		}
+		if err := s.m.setGeminiSearchKey(*req.GeminiSearchKey); err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		changed = true
+	}
 	if changed {
 		// rebuild agents so the new proxy/tools/prompt/web-search take hold (only if LLM configured).
 		s.cfgMu.Lock()
@@ -4214,6 +4226,7 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 		BraveKey          string `json:"brave_search_api_key"`
 		TavilyKey         string `json:"tavily_search_api_key"`
 		DeepSeekSearchKey string `json:"deepseek_search_api_key"`
+		GeminiSearchKey   string `json:"gemini_search_api_key"`
 	}
 	// Empty body is fine — fall back entirely to the saved config below.
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
@@ -4240,6 +4253,10 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(req.DeepSeekSearchKey) != "" {
 		deepSeekKey = strings.TrimSpace(req.DeepSeekSearchKey)
 	}
+	geminiKey := s.m.geminiSearchKey()
+	if strings.TrimSpace(req.GeminiSearchKey) != "" {
+		geminiKey = strings.TrimSpace(req.GeminiSearchKey)
+	}
 	cfg := actool.WebSearchConfig{Backend: backend, BraveAPIKey: braveKey, TavilyAPIKey: tavilyKey, Proxy: proxy}
 	// Hard cap so a slow/blocked proxy can't hang the request.
 	wall := 30 * time.Second
@@ -4248,6 +4265,17 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), wall)
 		defer cancel()
 		count, err := agent.DeepSeekSearchProbe(ctx, deepSeekKey, proxy, "DeepSeek company official website", 3)
+		if err != nil {
+			writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error(), "backend": backend})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": count > 0, "count": count, "backend": backend})
+		return
+	}
+	if strings.TrimSpace(backend) == geminiWebSearchBackend {
+		ctx, cancel := context.WithTimeout(r.Context(), wall)
+		defer cancel()
+		count, err := agent.GeminiSearchProbe(ctx, geminiKey, proxy, "RuoJi6 ARTEX 渗透测试系统", 3)
 		if err != nil {
 			writeJSON(w, 200, map[string]any{"ok": false, "error": err.Error(), "backend": backend})
 			return

@@ -4,6 +4,10 @@
 
 ## [Unreleased]
 
+### 新增与改进
+
+- 联网搜索新增 **Gemini 后端**：经 `generativelanguage.googleapis.com` 的 `google_search` grounding 检索，返回被引用来源的标题与链接（端点与模型和 omp 内置搜索一致：`gemini-3.8-flash`）。与 DeepSeek 后端同模式，工具由平台侧实现，每次搜索消耗一次模型调用；API Key 仅存服务端，支持独立出口代理与设置页连通性测试。
+
 ## [0.3.30] - 2026-11-14
 
 ### 新增与改进

@@ -59,6 +59,9 @@ export default function SystemSettingsPage() {
   const [deepSeekKeySet, setDeepSeekKeySet] = React.useState(false);
   const [deepSeekKeyInput, setDeepSeekKeyInput] = React.useState("");
   const [savingDeepSeekKey, setSavingDeepSeekKey] = React.useState(false);
+  const [geminiKeySet, setGeminiKeySet] = React.useState(false);
+  const [geminiKeyInput, setGeminiKeyInput] = React.useState("");
+  const [savingGeminiKey, setSavingGeminiKey] = React.useState(false);
   const [savingTavilyKey, setSavingTavilyKey] = React.useState(false);
   const [proxyInput, setProxyInput] = React.useState("");
   const [savingProxy, setSavingProxy] = React.useState(false);
@@ -135,6 +138,7 @@ export default function SystemSettingsPage() {
     setBraveKeySet(!!s.brave_key_set);
     setTavilyKeySet(!!s.tavily_key_set);
     setDeepSeekKeySet(!!s.deepseek_search_key_set);
+    setGeminiKeySet(!!s.gemini_search_key_set);
     setProxyInput(s.web_search_proxy ?? "");
     const savedProxy = s.global_proxy ?? "";
     setGlobalProxyInput(savedProxy);
@@ -471,6 +475,19 @@ export default function SystemSettingsPage() {
       .finally(() => setSavingDeepSeekKey(false));
   };
 
+  const saveGeminiKey = () => {
+    setSavingGeminiKey(true);
+    api
+      .setSettings({ gemini_search_api_key: geminiKeyInput })
+      .then((s) => {
+        apply(s);
+        setGeminiKeyInput("");
+        toast.success(t("settings.geminiKeySaved"));
+      })
+      .catch((e) => toast.error(t("settings.saveFailed", { message: localizedError(e, t) })))
+      .finally(() => setSavingGeminiKey(false));
+  };
+
   const saveProxy = () => {
     setSavingProxy(true);
     api
@@ -662,6 +679,7 @@ export default function SystemSettingsPage() {
         brave_search_api_key: braveKeyInput,
         tavily_search_api_key: tavilyKeyInput,
         deepseek_search_api_key: deepSeekKeyInput,
+        gemini_search_api_key: geminiKeyInput,
       })
       .then((r) => {
         if (r.ok) toast.success(t("settings.searchTestSucceeded", { backend: r.backend, count: r.count }));
@@ -1550,6 +1568,7 @@ export default function SystemSettingsPage() {
                         <SelectItem value="brave-free">{t("settings.braveOption")}</SelectItem>
                         <SelectItem value="tavily">{t("settings.tavilyOption")}</SelectItem>
                         <SelectItem value="deepseek">{t("settings.deepSeekOption")}</SelectItem>
+                        <SelectItem value="gemini">{t("settings.geminiOption")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -1580,6 +1599,32 @@ export default function SystemSettingsPage() {
                       </Button>
                     </div>
                     {deepSeekKeySet && <span className="text-xs text-emerald-500">{t("settings.keyConfigured")}</span>}
+                  </div>
+                )}
+
+                {webSearch && backend === "gemini" && (
+                  <div className="border-border/60 bg-muted/30 flex flex-col gap-2 rounded-md border p-3">
+                    <p className="text-sm font-medium">{t("settings.geminiSearch")}</p>
+                    <p className="text-muted-foreground text-xs leading-relaxed">{t("settings.geminiHelp")}</p>
+                    <p className="text-muted-foreground text-xs leading-relaxed">{t("settings.geminiNetworkHelp")}</p>
+                    <div className="flex items-center gap-2">
+                      <Input
+                        type="password"
+                        autoComplete="off"
+                        placeholder={geminiKeySet ? t("settings.keyConfiguredPlaceholder") : "Gemini API Key"}
+                        value={geminiKeyInput}
+                        disabled={!loaded || savingGeminiKey}
+                        onChange={(e) => setGeminiKeyInput(e.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        onClick={saveGeminiKey}
+                        disabled={!loaded || savingGeminiKey || geminiKeyInput.trim() === ""}
+                      >
+                        {t("settings.save")}
+                      </Button>
+                    </div>
+                    {geminiKeySet && <span className="text-xs text-emerald-500">{t("settings.keyConfigured")}</span>}
                   </div>
                 )}
 

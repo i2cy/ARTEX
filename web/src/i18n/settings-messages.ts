@@ -57,6 +57,7 @@ export const settingsMessages = {
   "settings.braveKeySaved": ["已保存 Brave API Key", "Brave API key saved"],
   "settings.tavilyKeySaved": ["已保存 Tavily API Key", "Tavily API key saved"],
   "settings.deepSeekKeySaved": ["已保存 DeepSeek Search API Key", "DeepSeek Search API key saved"],
+  "settings.geminiKeySaved": ["已保存 Gemini API Key", "Gemini API key saved"],
   "settings.searchProxySaved": ["已保存出口代理", "Outbound proxy saved"],
   "settings.searchProxyCleared": ["已清除出口代理（改为直连）", "Outbound proxy cleared; using a direct connection"],
   "settings.poolOverridesProxy": [
@@ -370,6 +371,16 @@ export const settingsMessages = {
   "settings.braveOption": ["Brave（免费版 · 需 Key）", "Brave (free tier · key required)"],
   "settings.tavilyOption": ["Tavily（需 Key）", "Tavily (key required)"],
   "settings.deepSeekOption": ["DeepSeek（官方）", "DeepSeek (official)"],
+  "settings.geminiOption": ["Gemini（Google 搜索）", "Gemini (Google Search)"],
+  "settings.geminiSearch": ["Gemini 联网搜索", "Gemini web search"],
+  "settings.geminiHelp": [
+    "通过 Gemini 的 google_search grounding 检索，结果取回被引用的来源标题与链接。每次搜索消耗一次模型调用；返回的链接是 Google grounding 跳转地址，WebFetch 会随跳转到达原始页面。",
+    "Searches run through Gemini’s google_search grounding and return cited source titles and URLs. Each search spends one model call; links are Google grounding redirects that WebFetch follows to the original page.",
+  ],
+  "settings.geminiNetworkHelp": [
+    "搜索请求由 ARTEX 服务端发往 generativelanguage.googleapis.com，可使用上方独立出口代理。API Key 只保存于服务端设置，不会回显。",
+    "ARTEX sends requests to generativelanguage.googleapis.com from the server, using the separate outbound proxy above if configured. API keys are stored on the server and never shown.",
+  ],
   "settings.deepSeekSearch": ["DeepSeek 联网搜索", "DeepSeek web search"],
   "settings.deepSeekHelp": [
     "通过 DeepSeek 独立 Search / Fetch API 提供搜索与网页提取，使用当前 Agent 选择的模型生成查询和整理结果。",
