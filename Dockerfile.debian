@@ -1,0 +1,55 @@
+# ARTEX 自编译镜像：全链路官方 base（Docker Hub library 镜像，Debian bookworm）。
+# 与官方 Dockerfile 的差异：不依赖 CI 预编译二进制、不用 NodeSource apt 仓库、
+# npm 全局包全部钉版本（消除 @latest 漂移）。构建产物与官方镜像功能等价。
+#
+# 构建（rootful podman，缓存落 NVMe graphroot）：
+#   podman --remote --url unix:///run/podman/podman.sock build -t artex:debian -f Dockerfile.debian .
+# 依赖说明：
+#   - web 静态导出在 node 阶段完成，产物以 server/webui/dist 内嵌进 Go 二进制（-tags embedui）
+#   - 运行时 python3 仅用标准库（skills 脚本实测），走 Debian apt，无 pip
+#   - node 运行时仅服务于 Playwright MCP/CLI（浏览器自动化）
+
+# 1) 前端静态导出
+FROM docker.io/library/node:22-bookworm-slim AS webui
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build:static
+
+# 2) Go 单二进制（本机原生架构编译；go.sum 哈希锚定依赖内容）
+FROM docker.io/library/golang:1.26.10-bookworm AS backend
+# 本机 proxy.golang.org 不可达；goproxy.cn 提供同哈希内容（sumdb 亦经其代理）
+ENV GOPROXY=https://goproxy.cn,direct
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+COPY --from=webui /web/out server/webui/dist
+RUN CGO_ENABLED=0 go build -trimpath -tags embedui -o /artex ./cmd/artex
+
+# 3) 运行时：官方 node 镜像（Debian）+ Debian 包
+FROM docker.io/library/node:22-bookworm-slim
+ARG PW_VER=1.65.1
+ARG PW_MCP_VER=0.0.86
+ARG PW_CLI_VER=0.1.25
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      python3 ca-certificates ripgrep curl wget vim git jq unzip tzdata \
+      dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
+    && rm -rf /var/lib/apt/lists/*
+RUN npm install -g --no-audit --no-fund \
+      playwright@${PW_VER} @playwright/mcp@${PW_MCP_VER} @playwright/cli@${PW_CLI_VER} \
+    && playwright-cli --help >/dev/null \
+    && playwright install --with-deps chromium \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=backend /artex /app/artex
+COPY start.sh /app/start.sh
+COPY skills/ /app/skills/
+RUN chmod +x /app/artex /app/start.sh
+# 数据目录（jwt.key、SQLite 之外的本地状态、证据 blob）
+VOLUME ["/app/data"]
+ENV TZ=Asia/Shanghai
+EXPOSE 8787 8788
+ENTRYPOINT ["/app/start.sh"]
+CMD ["-addr", ":8787", "-proxy", ":8788"]
